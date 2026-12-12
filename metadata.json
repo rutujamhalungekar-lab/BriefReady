@@ -1,0 +1,6 @@
+{
+  "name": "BriefReady",
+  "description": "AI-Powered Project Brief Analysis and Scope Clarity Platform — Turn unclear project requests into clear, actionable project briefs.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,196 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated BriefReady account profile isolated strictly to its owner.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the account owner.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "fullName": {
+          "type": "string",
+          "description": "Display name of the user.",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Account email address.",
+          "minLength": 3,
+          "maxLength": 254,
+          "pattern": "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when account profile was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when account profile was last updated."
+        }
+      },
+      "required": ["uid", "fullName", "email", "createdAt", "updatedAt"]
+    },
+    "ProjectRecord": {
+      "title": "ProjectRecord",
+      "description": "Private user-owned BriefReady project analysis, brief, and version history.",
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "description": "Project document identifier.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "userId": {
+          "type": "string",
+          "description": "Owner Firebase Auth UID.",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "name": {
+          "type": "string",
+          "description": "Project name.",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "category": {
+          "type": "string",
+          "description": "Project category.",
+          "maxLength": 100
+        },
+        "contextNotes": {
+          "type": "string",
+          "description": "Optional context notes.",
+          "maxLength": 5000
+        },
+        "originalRequest": {
+          "type": "string",
+          "description": "Original client request text.",
+          "minLength": 1,
+          "maxLength": 30000
+        },
+        "status": {
+          "type": "string",
+          "enum": ["Draft", "Ready for Review", "Clarification Needed", "Approved"],
+          "description": "Workflow review status."
+        },
+        "currentVersion": {
+          "type": "integer",
+          "description": "Current brief version number."
+        },
+        "aiProviderUsed": {
+          "type": "string",
+          "description": "AI provider identifier.",
+          "maxLength": 100
+        },
+        "insufficientInformation": {
+          "type": "boolean"
+        },
+        "insufficientReason": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "confirmedRequirements": {
+          "type": "array"
+        },
+        "unverifiedItems": {
+          "type": "array"
+        },
+        "unclearRequirements": {
+          "type": "array"
+        },
+        "missingDecisions": {
+          "type": "array"
+        },
+        "constraints": {
+          "type": "array"
+        },
+        "risks": {
+          "type": "array"
+        },
+        "impacts": {
+          "type": "array"
+        },
+        "readiness": {
+          "type": "object"
+        },
+        "clientQuestions": {
+          "type": "array"
+        },
+        "clientMessageDraft": {
+          "type": "string",
+          "maxLength": 25000
+        },
+        "deliverables": {
+          "type": "array"
+        },
+        "brief": {
+          "type": "object"
+        },
+        "versions": {
+          "type": "array"
+        },
+        "lastComparison": {
+          "type": "object"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "id",
+        "userId",
+        "name",
+        "category",
+        "contextNotes",
+        "originalRequest",
+        "status",
+        "currentVersion",
+        "aiProviderUsed",
+        "insufficientInformation",
+        "insufficientReason",
+        "confirmedRequirements",
+        "unverifiedItems",
+        "unclearRequirements",
+        "missingDecisions",
+        "constraints",
+        "risks",
+        "impacts",
+        "readiness",
+        "clientQuestions",
+        "clientMessageDraft",
+        "deliverables",
+        "brief",
+        "versions",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user account profile accessible strictly by the authenticated owner."
+    },
+    "/projects/{projectId}": {
+      "schema": { "$ref": "#/entities/ProjectRecord" },
+      "description": "Private project briefs owned exclusively by individual authenticated users."
+    }
+  }
+}

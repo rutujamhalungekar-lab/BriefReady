@@ -1,0 +1,177 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global catch-all default deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Hardened Global Primitives
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidUserProfile(data) {
+      return data.keys().hasAll(['uid', 'fullName', 'email', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'uid', 'fullName', 'email', 'role', 'status', 'lastLoginAt', 'onboardingCompleted', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.uid)
+        && data.uid == request.auth.uid
+        && data.fullName is string
+        && data.fullName.size() >= 1
+        && data.fullName.size() <= 100
+        && data.email is string
+        && data.email.size() >= 3
+        && data.email.size() <= 254
+        && data.email.matches('^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$')
+        && (!('role' in data) || (data.role is string && data.role.size() <= 32))
+        && (!('status' in data) || (data.status is string && data.status.size() <= 32))
+        && (!('lastLoginAt' in data) || data.lastLoginAt == null || data.lastLoginAt is timestamp)
+        && (!('onboardingCompleted' in data) || data.onboardingCompleted is bool)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidProject(data) {
+      return data.keys().hasAll([
+          'id', 'userId', 'name', 'category', 'contextNotes', 'originalRequest',
+          'status', 'currentVersion', 'aiProviderUsed', 'insufficientInformation',
+          'insufficientReason', 'confirmedRequirements', 'unverifiedItems',
+          'unclearRequirements', 'missingDecisions', 'constraints', 'risks',
+          'impacts', 'readiness', 'clientQuestions', 'clientMessageDraft',
+          'deliverables', 'brief', 'versions', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'userId', 'name', 'category', 'contextNotes', 'originalRequest',
+          'status', 'currentVersion', 'aiProviderUsed', 'insufficientInformation',
+          'insufficientReason', 'confirmedRequirements', 'unverifiedItems',
+          'unclearRequirements', 'missingDecisions', 'constraints', 'risks',
+          'impacts', 'readiness', 'clientQuestions', 'clientMessageDraft',
+          'deliverables', 'brief', 'versions', 'lastComparison', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && isValidId(data.userId)
+        && data.userId == request.auth.uid
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 200
+        && data.category is string && data.category.size() <= 100
+        && data.contextNotes is string && data.contextNotes.size() <= 5000
+        && data.originalRequest is string && data.originalRequest.size() >= 1 && data.originalRequest.size() <= 30000
+        && data.status is string && data.status in ['Draft', 'Ready for Review', 'Clarification Needed', 'Approved']
+        && data.currentVersion is int && data.currentVersion >= 1 && data.currentVersion <= 1000
+        && data.aiProviderUsed is string && data.aiProviderUsed.size() <= 100
+        && data.insufficientInformation is bool
+        && data.insufficientReason is string && data.insufficientReason.size() <= 1000
+        && data.clientMessageDraft is string && data.clientMessageDraft.size() <= 25000
+        && data.confirmedRequirements is list && data.confirmedRequirements.size() <= 200 && (data.confirmedRequirements.size() == 0 || data.confirmedRequirements[0] is map)
+        && data.unverifiedItems is list && data.unverifiedItems.size() <= 200 && (data.unverifiedItems.size() == 0 || data.unverifiedItems[0] is map)
+        && data.unclearRequirements is list && data.unclearRequirements.size() <= 200 && (data.unclearRequirements.size() == 0 || data.unclearRequirements[0] is map)
+        && data.missingDecisions is list && data.missingDecisions.size() <= 200 && (data.missingDecisions.size() == 0 || data.missingDecisions[0] is map)
+        && data.constraints is list && data.constraints.size() <= 100 && (data.constraints.size() == 0 || data.constraints[0] is map)
+        && data.risks is list && data.risks.size() <= 100 && (data.risks.size() == 0 || data.risks[0] is map)
+        && data.impacts is list && data.impacts.size() <= 100 && (data.impacts.size() == 0 || data.impacts[0] is map)
+        && data.clientQuestions is list && data.clientQuestions.size() <= 200 && (data.clientQuestions.size() == 0 || data.clientQuestions[0] is map)
+        && data.deliverables is list && data.deliverables.size() <= 200 && (data.deliverables.size() == 0 || data.deliverables[0] is map)
+        && data.versions is list && data.versions.size() <= 100 && (data.versions.size() == 0 || data.versions[0] is map)
+        && data.readiness is map
+        && data.readiness.keys().hasAll(['overallScore', 'bandLabel'])
+        && data.readiness.overallScore is number
+        && data.readiness.overallScore >= 0
+        && data.readiness.overallScore <= 100
+        && data.readiness.bandLabel is string
+        && data.readiness.bandLabel.size() <= 50
+        && data.brief is map
+        && data.brief.keys().hasAll(['projectTitle'])
+        && data.brief.projectTitle is string
+        && data.brief.projectTitle.size() <= 200
+        && (!('lastComparison' in data) || data.lastComparison == null || data.lastComparison is map)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isProfileUpdateAction() {
+      return incoming().diff(existing()).affectedKeys().hasOnly(['fullName', 'email', 'onboardingCompleted', 'updatedAt']);
+    }
+
+    function isProjectWorkspaceEditAction() {
+      return incoming().diff(existing()).affectedKeys().hasOnly([
+        'name', 'category', 'contextNotes', 'status',
+        'confirmedRequirements', 'unverifiedItems', 'unclearRequirements',
+        'missingDecisions', 'clientQuestions', 'clientMessageDraft',
+        'deliverables', 'brief', 'readiness', 'updatedAt'
+      ]);
+    }
+
+    function isProjectAnalysisOrVersionAction() {
+      return incoming().diff(existing()).affectedKeys().hasOnly([
+        'name', 'category', 'contextNotes', 'originalRequest', 'status',
+        'currentVersion', 'aiProviderUsed', 'insufficientInformation',
+        'insufficientReason', 'confirmedRequirements', 'unverifiedItems',
+        'unclearRequirements', 'missingDecisions', 'constraints', 'risks',
+        'impacts', 'readiness', 'clientQuestions', 'clientMessageDraft',
+        'deliverables', 'brief', 'versions', 'lastComparison', 'updatedAt'
+      ]);
+    }
+
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+      allow list: if false;
+      allow create: if isSignedIn()
+        && isValidId(userId)
+        && request.auth.uid == userId
+        && isValidUserProfile(incoming())
+        && incoming().keys().hasOnly(['uid', 'fullName', 'email', 'createdAt', 'updatedAt'])
+        && incoming().uid == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isSignedIn()
+        && isValidId(userId)
+        && isValidUserProfile(incoming())
+        && request.auth.uid == userId
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && isProfileUpdateAction();
+      allow delete: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
+    }
+
+    match /projects/{projectId} {
+      allow get: if isSignedIn()
+        && isValidId(projectId)
+        && existing().userId == request.auth.uid;
+      allow list: if isSignedIn()
+        && existing().userId == request.auth.uid;
+      allow create: if isSignedIn()
+        && isValidId(projectId)
+        && isValidProject(incoming())
+        && incoming().id == projectId
+        && incoming().userId == request.auth.uid
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isSignedIn()
+        && isValidId(projectId)
+        && isValidProject(incoming())
+        && existing().userId == request.auth.uid
+        && incoming().id == existing().id
+        && incoming().userId == existing().userId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (isProjectWorkspaceEditAction() || isProjectAnalysisOrVersionAction());
+      allow delete: if isSignedIn()
+        && isValidId(projectId)
+        && existing().userId == request.auth.uid;
+    }
+  }
+}
