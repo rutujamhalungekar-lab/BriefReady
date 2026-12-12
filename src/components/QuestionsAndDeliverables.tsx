@@ -5,7 +5,6 @@ import {
   Edit3,
   MessageSquare,
   Plus,
-  RefreshCw,
   Save,
   Square,
   Trash2,
@@ -31,9 +30,7 @@ import { copyTextToClipboard } from '../utils/exportHelpers';
 export const SmartQuestionsView: React.FC<{
   project: ProjectRecord;
   onUpdateProject: (updated: ProjectRecord) => void;
-  onRegenerateQuestions: () => void;
-  isRegenerating: boolean;
-}> = ({ project, onUpdateProject, onRegenerateQuestions, isRegenerating }) => {
+}> = ({ project, onUpdateProject }) => {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editText, setEditText] = useState('');
   const [answeringId, setAnsweringId] = useState<string | null>(null);
@@ -204,15 +201,6 @@ export const SmartQuestionsView: React.FC<{
               <Copy className="w-3.5 h-3.5" />
             )}
             Copy All Questions
-          </button>
-          <button
-            type="button"
-            onClick={onRegenerateQuestions}
-            disabled={isRegenerating}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-[#D9E2F5] dark:border-[#3B4296] text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-[#F3F6FE] dark:hover:bg-[#2E3480] disabled:opacity-50 whitespace-nowrap"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${isRegenerating ? 'animate-spin' : ''}`} />
-            Regenerate
           </button>
         </div>
       </div>

@@ -30,6 +30,90 @@ import {
   normalizeDecisionStatus,
 } from './questionAndDecisionEngine';
 
+export const FRIENDLY_AI_UNAVAILABLE_MESSAGE =
+  'AI service is temporarily unavailable. Your saved project information is safe. Please try again shortly.';
+
+const inFlightAiRequests = new Map<string, Promise<unknown>>();
+
+export async function postAiJson<T = Record<string, unknown>>(
+  endpoint: string,
+  body: Record<string, unknown>,
+  endpointLabel: string,
+  options: { timeoutMs?: number; maxRetries?: number } = {}
+): Promise<T> {
+  const timeoutMs = options.timeoutMs ?? 25_000;
+  const maxRetries = options.maxRetries ?? 2;
+  const dedupeKey = `${endpoint}:${JSON.stringify(body)}`;
+
+  const existing = inFlightAiRequests.get(dedupeKey);
+  if (existing) {
+    return existing as Promise<T>;
+  }
+
+  const task = (async (): Promise<T> => {
+    const headers = await getAuthHeaders();
+    let lastError: ApiResponseError | null = null;
+
+    for (let attempt = 0; attempt <= maxRetries; attempt++) {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), timeoutMs);
+
+      try {
+        const response = await fetch(endpoint, {
+          method: 'POST',
+          headers,
+          body: JSON.stringify(body),
+          signal: controller.signal,
+        });
+        clearTimeout(timer);
+
+        const payload = await parseApiJsonResponse<T>(response, endpointLabel);
+        return payload;
+      } catch (err: unknown) {
+        clearTimeout(timer);
+
+        const isAbort = err instanceof Error && err.name === 'AbortError';
+        const apiErr =
+          err instanceof ApiResponseError
+            ? err
+            : new ApiResponseError(FRIENDLY_AI_UNAVAILABLE_MESSAGE, {
+                fallbackAvailable: false,
+                code: isAbort ? 'REQUEST_TIMEOUT' : 'NETWORK_ERROR',
+                status: isAbort ? 504 : 0,
+              });
+
+        lastError = apiErr;
+        const status = apiErr.status ?? 0;
+        const isTransient =
+          isAbort || status === 0 || status === 429 || status === 502 || status === 503 || status === 504;
+
+        if (!isTransient || attempt === maxRetries) {
+          throw new ApiResponseError(FRIENDLY_AI_UNAVAILABLE_MESSAGE, {
+            fallbackAvailable: false,
+            code: apiErr.code || 'AI_UNAVAILABLE',
+            status: apiErr.status,
+          });
+        }
+
+        await new Promise((r) => setTimeout(r, 800 * (attempt + 1)));
+      }
+    }
+
+    throw (
+      lastError ??
+      new ApiResponseError(FRIENDLY_AI_UNAVAILABLE_MESSAGE, {
+        fallbackAvailable: false,
+        code: 'AI_UNAVAILABLE',
+      })
+    );
+  })().finally(() => {
+    inFlightAiRequests.delete(dedupeKey);
+  });
+
+  inFlightAiRequests.set(dedupeKey, task);
+  return task;
+}
+
 async function getAuthHeaders(): Promise<Record<string, string>> {
   const headers: Record<string, string> = { 'Content-Type': 'application/json' };
   const user = auth.currentUser;
@@ -527,33 +611,22 @@ export async function analyzeClientRequest(
       1,
       `Querying ${modelLabel} for requirement & risk extraction...`
     );
-    const headers = await getAuthHeaders();
-    let response: Response;
-    try {
-      response = await fetch('/api/analyze', {
-        method: 'POST',
-        headers,
-        body: JSON.stringify({
-          projectName: input.name,
-          category: input.category,
-          contextNotes: input.contextNotes,
-          originalRequest: input.originalRequest,
-          provider: activeProvider,
-          model: activeModel,
-        }),
-      });
-    } catch {
-      throw new ApiResponseError(
-        'Could not connect to the BriefReady AI server. Check your internet connection and try again, or run with Offline Demonstration AI.',
-        { fallbackAvailable: true, code: 'NETWORK_ERROR' }
-      );
-    }
-
-    const payload = await parseApiJsonResponse<{
+    const payload = await postAiJson<{
       result?: Record<string, unknown>;
       modelUsed?: string;
       providerUsed?: string;
-    }>(response, 'AI analysis endpoint');
+    }>(
+      '/api/analyze',
+      {
+        projectName: input.name,
+        category: input.category,
+        contextNotes: input.contextNotes,
+        originalRequest: input.originalRequest,
+        provider: activeProvider,
+        model: activeModel,
+      },
+      'AI analysis endpoint'
+    );
 
     if (!payload.result || typeof payload.result !== 'object' || Array.isArray(payload.result)) {
       throw new ApiResponseError(
@@ -615,28 +688,14 @@ export async function compareProjectRequests(params: {
   const activeProvider: 'openai' | 'gemini' = params.provider === 'gemini' ? 'gemini' : 'openai';
   const activeModel = activeProvider === 'openai' ? params.openaiModel : params.geminiModel;
 
-  const headers = await getAuthHeaders();
-  let response: Response;
-  try {
-    response = await fetch('/api/compare', {
-      method: 'POST',
-      headers,
-      body: JSON.stringify({
-        originalRequest: params.originalRequest,
-        updatedRequest: params.updatedRequest,
-        provider: activeProvider,
-        model: activeModel,
-      }),
-    });
-  } catch {
-    throw new ApiResponseError(
-      'Could not connect to the BriefReady AI comparison server. Check your connection and try again, or use Offline Demonstration AI.',
-      { fallbackAvailable: true, code: 'NETWORK_ERROR' }
-    );
-  }
-
-  const payload = await parseApiJsonResponse<{ result?: Record<string, any> }>(
-    response,
+  const payload = await postAiJson<{ result?: Record<string, any> }>(
+    '/api/compare',
+    {
+      originalRequest: params.originalRequest,
+      updatedRequest: params.updatedRequest,
+      provider: activeProvider,
+      model: activeModel,
+    },
     'AI comparison endpoint'
   );
   if (!payload.result || typeof payload.result !== 'object' || Array.isArray(payload.result)) {
@@ -667,116 +726,6 @@ export async function compareProjectRequests(params: {
     potentialImpacts: Array.isArray(r.potential_impacts) ? r.potential_impacts.map(String) : [],
     summary: String(r.summary || 'Comparison completed.'),
     accepted: false,
-  };
-}
-
-export async function regenerateProjectQuestions(params: {
-  project: ProjectRecord;
-  provider: AIProviderType;
-  openaiModel: OpenAIModelName;
-  geminiModel: GeminiModelName;
-}): Promise<ProjectRecord> {
-  const { project, provider, openaiModel, geminiModel } = params;
-
-  const preservedExistingQuestions = project.clientQuestions.filter(
-    (q) =>
-      q.editedByUser ||
-      Boolean(q.clientAnswer) ||
-      isDecisionConfirmed(q.status) ||
-      normalizeDecisionStatus(q.status) === 'needs_review' ||
-      normalizeDecisionStatus(q.status) === 'reopened' ||
-      q.id.startsWith('q-custom-')
-  );
-
-  const unresolvedDecisions = project.missingDecisions.filter(
-    (m) => !isDecisionConfirmed(m.resolutionStatus)
-  );
-
-  let rawQuestions: ClientQuestion[] = [];
-  if (provider === 'mock') {
-    const mock = runMockAnalysis({
-      name: project.name,
-      category: project.category,
-      contextNotes: project.contextNotes,
-      originalRequest: project.originalRequest,
-    });
-    rawQuestions = mock.clientQuestions;
-  } else {
-    const activeProvider: 'openai' | 'gemini' = provider === 'gemini' ? 'gemini' : 'openai';
-    const activeModel = activeProvider === 'openai' ? openaiModel : geminiModel;
-    const headers = await getAuthHeaders();
-    let response: Response;
-    try {
-      response = await fetch('/api/regenerate-questions', {
-        method: 'POST',
-        headers,
-        body: JSON.stringify({
-          originalRequest: project.originalRequest,
-          unclearPhrases: project.unclearRequirements.map((u) => ({
-            id: u.id,
-            phrase: u.phrase,
-            clarificationNeeded: u.clarificationNeeded,
-          })),
-          missingFields: unresolvedDecisions.map((m) => ({
-            id: m.id,
-            field: m.field,
-            reason: m.reason,
-            priority: m.priority,
-          })),
-          provider: activeProvider,
-          model: activeModel,
-        }),
-      });
-    } catch {
-      throw new ApiResponseError(
-        'Could not connect to the BriefReady server to regenerate questions. Please retry or switch to Offline Demonstration AI.',
-        { fallbackAvailable: true, code: 'NETWORK_ERROR' }
-      );
-    }
-
-    const payload = await parseApiJsonResponse<{ questions?: Array<Record<string, any>> }>(
-      response,
-      'AI question regeneration endpoint'
-    );
-    rawQuestions = Array.isArray(payload.questions)
-      ? payload.questions.map((q, idx) => {
-          const pri = normalizePriority(String(q?.priority || 'important'));
-          return {
-            id: String(q?.id || `q-regen-${idx + 1}`),
-            question: String(q?.question || ''),
-            priority: pri,
-            reason: String(q?.reason || ''),
-            relatedRequirementOrDecision: String(q?.related_decision_id || 'Requirement Clarification'),
-            potentialImpact: String(q?.potential_impact || ''),
-            selected: pri !== 'optional',
-            editedByUser: false,
-          };
-        })
-      : [];
-  }
-
-  const { missingDecisions, clientQuestions } = deduplicateAndLinkQuestions({
-    missingDecisions: project.missingDecisions,
-    unclearRequirements: project.unclearRequirements,
-    rawQuestions,
-    preserveExistingQuestions: preservedExistingQuestions,
-  });
-
-  const now = new Date().toISOString();
-  return {
-    ...project,
-    missingDecisions,
-    clientQuestions,
-    clientMessageDraft: buildClientMessageDraft(clientQuestions),
-    brief: {
-      ...project.brief,
-      finalClarificationChecklist: buildFinalClarificationChecklist(
-        missingDecisions,
-        clientQuestions
-      ),
-      lastEditedAt: now,
-    },
-    updatedAt: now,
   };
 }
 

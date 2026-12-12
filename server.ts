@@ -15,7 +15,6 @@ import {
 import {
   OPENAI_ANALYSIS_SCHEMA,
   OPENAI_COMPARISON_SCHEMA,
-  OPENAI_REGENERATE_QUESTIONS_SCHEMA,
 } from './server/openaiSchemas';
 import { ProjectValidationError, validateAndPersistProject } from './server/projectValidator';
 
@@ -531,13 +530,13 @@ app.post('/api/analyze', requireAuth, async (req: AuthenticatedRequest, res) => 
 
     const selectedModel = resolveSelectedModel(model);
     const ai = getGeminiClient();
-    if (!ai) {
+    const openaiClient = getOpenAIClient();
+    if (!ai && !openaiClient) {
       res.status(503).json({
-        error:
-          'GEMINI_API_KEY is not configured in the server environment. Configure it in Settings > Secrets.',
-        code: 'API_KEY_MISSING',
+        error: 'AI service is temporarily unavailable. Your saved project information is safe. Please try again shortly.',
+        code: 'AI_UNAVAILABLE',
         provider: 'gemini',
-        fallbackAvailable: true,
+        fallbackAvailable: false,
       });
       return;
     }
@@ -576,29 +575,64 @@ Requirements for your JSON output:
 - For impacts.category, use one of: Development effort, Project cost, Delivery schedule, Technical architecture, Client expectations, Testing, Maintenance.`;
 
     // Free-tier optimization: Deduplicate concurrent in-flight requests for the same input
-    let pending = inFlightAnalysis.get(cacheKey);
-    if (!pending) {
-      pending = generateStructuredJson({
-        ai,
-        primaryModel: selectedModel,
+    let parsed: unknown;
+    let modelUsed = selectedModel;
+    let providerUsed: 'gemini' | 'openai' = 'gemini';
+
+    if (ai) {
+      try {
+        let pending = inFlightAnalysis.get(cacheKey);
+        if (!pending) {
+          pending = generateStructuredJson({
+            ai,
+            primaryModel: selectedModel,
+            prompt,
+            systemInstruction: MASTER_SYSTEM_INSTRUCTION,
+            responseSchema: ANALYSIS_SCHEMA,
+          }).finally(() => {
+            inFlightAnalysis.delete(cacheKey);
+          });
+          inFlightAnalysis.set(cacheKey, pending);
+        }
+        const gemRes = await pending;
+        parsed = gemRes.parsed;
+        modelUsed = gemRes.modelUsed;
+      } catch (gemErr) {
+        if (!openaiClient) throw gemErr;
+        const oaRes = await generateOpenAIStructuredJson({
+          client: openaiClient,
+          model: resolveOpenAIModel(undefined),
+          prompt,
+          systemInstruction: MASTER_SYSTEM_INSTRUCTION,
+          schemaName: 'briefready_analysis',
+          jsonSchema: OPENAI_ANALYSIS_SCHEMA,
+          parseJson: parseJsonWithRecovery,
+        });
+        parsed = oaRes.parsed;
+        modelUsed = oaRes.modelUsed;
+        providerUsed = 'openai';
+      }
+    } else if (openaiClient) {
+      const oaRes = await generateOpenAIStructuredJson({
+        client: openaiClient,
+        model: resolveOpenAIModel(undefined),
         prompt,
         systemInstruction: MASTER_SYSTEM_INSTRUCTION,
-        responseSchema: ANALYSIS_SCHEMA,
-      }).finally(() => {
-        inFlightAnalysis.delete(cacheKey);
+        schemaName: 'briefready_analysis',
+        jsonSchema: OPENAI_ANALYSIS_SCHEMA,
+        parseJson: parseJsonWithRecovery,
       });
-      inFlightAnalysis.set(cacheKey, pending);
+      parsed = oaRes.parsed;
+      modelUsed = oaRes.modelUsed;
+      providerUsed = 'openai';
     }
-
-    const { parsed, modelUsed } = await pending;
 
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
       res.status(502).json({
-        error:
-          'Gemini returned an unexpected response structure. Please retry or switch to Offline Demonstration Mode.',
+        error: 'AI service is temporarily unavailable. Your saved project information is safe. Please try again shortly.',
         code: 'INVALID_JSON_RESPONSE',
-        provider: 'gemini',
-        fallbackAvailable: true,
+        provider: providerUsed,
+        fallbackAvailable: false,
       });
       return;
     }
@@ -606,7 +640,7 @@ Requirements for your JSON output:
     // Save to free-tier cache
     analysisCache.set(cacheKey, { result: parsed as Record<string, unknown>, modelUsed, cachedAt: Date.now() });
 
-    res.json({ result: parsed, modelUsed, providerUsed: 'gemini' });
+    res.json({ result: parsed, modelUsed, providerUsed });
   } catch (err: unknown) {
     const { status, message } = parseUpstreamAiError(err, 'Unexpected server analysis error');
     if (status === 429 || /quota|resource_exhausted/i.test(message)) {
@@ -659,12 +693,13 @@ app.post('/api/compare', requireAuth, async (req: AuthenticatedRequest, res) => 
 
     const selectedModel = resolveSelectedModel(model);
     const ai = getGeminiClient();
-    if (!ai) {
+    const openaiClient = getOpenAIClient();
+    if (!ai && !openaiClient) {
       res.status(503).json({
-        error: 'GEMINI_API_KEY is not configured in the server environment.',
-        code: 'API_KEY_MISSING',
+        error: 'AI service is temporarily unavailable. Your saved project information is safe. Please try again shortly.',
+        code: 'AI_UNAVAILABLE',
         provider: 'gemini',
-        fallbackAvailable: true,
+        fallbackAvailable: false,
       });
       return;
     }
@@ -683,7 +718,7 @@ ${updatedRequest}
 """`;
 
     const { parsed, modelUsed } = await generateStructuredJson({
-      ai,
+      ai: ai!,
       primaryModel: selectedModel,
       prompt,
       systemInstruction: MASTER_SYSTEM_INSTRUCTION,
@@ -703,84 +738,6 @@ ${updatedRequest}
     res.json({ result: parsed, modelUsed, providerUsed: 'gemini' });
   } catch (err: unknown) {
     const { status, message } = parseUpstreamAiError(err, 'Comparison failed');
-    if (status === 429 || /quota|resource_exhausted/i.test(message)) {
-      res.status(429).json({
-        error: 'Gemini free-tier quota reached. Please wait a moment before trying again.',
-        code: 'GEMINI_RATE_LIMITED',
-        provider: 'gemini',
-        fallbackAvailable: true,
-      });
-      return;
-    }
-    res.status(status).json({ error: message, provider: 'gemini', fallbackAvailable: true });
-  }
-});
-
-app.post('/api/regenerate-questions', requireAuth, async (req: AuthenticatedRequest, res) => {
-  const { originalRequest, unclearPhrases, missingFields, model } = req.body ?? {};
-
-  try {
-    if (!checkRateLimit(req, res)) {
-      return;
-    }
-    if (!originalRequest || typeof originalRequest !== 'string' || !originalRequest.trim()) {
-      res.status(400).json({ error: 'Client request text is required.', code: 'INVALID_INPUT' });
-      return;
-    }
-    if (originalRequest.length > MAX_REQUEST_CHARS) {
-      res.status(400).json({
-        error: `Input exceeds ${MAX_REQUEST_CHARS.toLocaleString()}-character limit.`,
-        code: 'INPUT_TOO_LONG',
-      });
-      return;
-    }
-
-    const selectedModel = resolveSelectedModel(model);
-    const ai = getGeminiClient();
-    if (!ai) {
-      res.status(503).json({
-        error: 'GEMINI_API_KEY is not configured.',
-        code: 'API_KEY_MISSING',
-        provider: 'gemini',
-        fallbackAvailable: true,
-      });
-      return;
-    }
-
-    const prompt = `Generate concise, prioritized clarification questions (critical, important, optional) ONLY for these currently unresolved items from the client request.
-Group semantically overlapping topics so there are ZERO duplicate or repetitive questions. Link each question to a specific decision id in related_decision_id.
-
-Client Request:
-"""
-${originalRequest}
-"""
-Unresolved unclear phrases: ${JSON.stringify(unclearPhrases || [])}
-Unresolved missing decisions: ${JSON.stringify(missingFields || [])}`;
-
-    const { parsed, modelUsed } = await generateStructuredJson({
-      ai,
-      primaryModel: selectedModel,
-      prompt,
-      systemInstruction: MASTER_SYSTEM_INSTRUCTION,
-      responseSchema: {
-        type: Type.ARRAY,
-        items: {
-          type: Type.OBJECT,
-          properties: {
-            id: { type: Type.STRING },
-            question: { type: Type.STRING },
-            priority: { type: Type.STRING },
-            reason: { type: Type.STRING },
-            related_decision_id: { type: Type.STRING },
-            potential_impact: { type: Type.STRING },
-          },
-          required: ['id', 'question', 'priority', 'reason', 'related_decision_id', 'potential_impact'],
-        },
-      },
-    });
-    res.json({ questions: Array.isArray(parsed) ? parsed : [], modelUsed, providerUsed: 'gemini' });
-  } catch (err: unknown) {
-    const { status, message } = parseUpstreamAiError(err, 'Question regeneration failed');
     if (status === 429 || /quota|resource_exhausted/i.test(message)) {
       res.status(429).json({
         error: 'Gemini free-tier quota reached. Please wait a moment before trying again.',

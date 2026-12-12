@@ -27,7 +27,6 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   analyzeClientRequest,
   mergeRegeneratedProjectPreservingEdits,
-  regenerateProjectQuestions,
 } from './ai/aiService';
 import { isDecisionConfirmed } from './ai/questionAndDecisionEngine';
 import { AccountSettingsView } from './components/AccountSettingsView';
@@ -341,57 +340,6 @@ export default function App() {
     if (!demo) return;
     setPrefillDemoId(demoId);
     setActiveNav('analyse');
-  };
-
-  const handleRegenerateProject = async (overrideProvider?: AIProviderType) => {
-    if (!activeProject || !user?.uid) return;
-    setIsRegenerating(true);
-    setWorkspaceError(null);
-    try {
-      const fresh = await analyzeClientRequest({
-        name: activeProject.name,
-        category: activeProject.category,
-        contextNotes: activeProject.contextNotes,
-        originalRequest: activeProject.originalRequest,
-        provider: overrideProvider ?? settings.aiProvider,
-        openaiModel: settings.openaiModel,
-        geminiModel: settings.geminiModel,
-        autoSave: !activeProject.ephemeral,
-      });
-      const merged = mergeRegeneratedProjectPreservingEdits(activeProject, fresh);
-      await handleUpdateProject({ ...merged, userId: user.uid });
-    } catch (err: unknown) {
-      const e = err as Error & { fallbackAvailable?: boolean };
-      setWorkspaceError({
-        message: e?.message || 'Live AI re-analysis could not be completed.',
-        fallbackAvailable: e?.fallbackAvailable ?? true,
-      });
-    } finally {
-      setIsRegenerating(false);
-    }
-  };
-
-  const handleRegenerateQuestions = async (overrideProvider?: AIProviderType) => {
-    if (!activeProject || !user?.uid) return;
-    setIsRegenerating(true);
-    setWorkspaceError(null);
-    try {
-      const updated = await regenerateProjectQuestions({
-        project: activeProject,
-        provider: overrideProvider ?? settings.aiProvider,
-        openaiModel: settings.openaiModel,
-        geminiModel: settings.geminiModel,
-      });
-      await handleUpdateProject({ ...updated, userId: user.uid });
-    } catch (err: unknown) {
-      const e = err as Error & { fallbackAvailable?: boolean };
-      setWorkspaceError({
-        message: e?.message || 'Question regeneration could not be completed.',
-        fallbackAvailable: e?.fallbackAvailable ?? true,
-      });
-    } finally {
-      setIsRegenerating(false);
-    }
   };
 
   const handleAcceptUpdatedRequest = async (
@@ -1021,58 +969,33 @@ export default function App() {
                 <div key={activeProject.id} className="space-y-4">
                   {workspaceError && (
                     <div
-                      role="alert"
-                      className="p-4 rounded-xl bg-pink-50 dark:bg-pink-950/40 border border-pink-200 dark:border-pink-800 space-y-3"
+                      role="status"
+                      className="px-4 py-2.5 rounded-lg bg-slate-50 dark:bg-[#1A1D4D] border border-[#D9E2F5] dark:border-[#3B4296] flex flex-wrap items-center justify-between gap-2 text-xs text-slate-700 dark:text-slate-300"
                     >
-                      <div className="flex items-start gap-2.5 text-sm text-pink-800 dark:text-pink-200">
-                        <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-                        <div className="flex-1">
-                          <div className="font-medium">Analysis could not be completed</div>
-                          <p className="mt-0.5 text-xs opacity-90">{workspaceError.message}</p>
-                        </div>
+                      <div className="flex items-center gap-2 min-w-0">
+                        <AlertCircle className="w-3.5 h-3.5 text-[#155EEF] dark:text-blue-400 shrink-0" />
+                        <span className="truncate">{workspaceError.message}</span>
                       </div>
-                      <div className="flex flex-wrap items-center gap-2">
+                      <div className="flex items-center gap-2 shrink-0">
                         <button
                           type="button"
                           disabled={isRegenerating}
                           onClick={() => {
-                            const retryProvider: AIProviderType = 'gemini';
                             if (workspaceError.pendingUpdate) {
                               handleAcceptUpdatedRequest(
                                 workspaceError.pendingUpdate.updatedRequest,
-                                workspaceError.pendingUpdate.comparison,
-                                retryProvider
+                                workspaceError.pendingUpdate.comparison
                               );
-                            } else {
-                              handleRegenerateProject(retryProvider);
                             }
                           }}
-                          className="px-3.5 py-1.5 rounded-md bg-gradient-to-r from-[#D91B73] to-[#F05A28] text-white text-xs font-medium hover:from-[#BE1563] hover:to-[#DC491B] disabled:opacity-50"
+                          className="px-2.5 py-1 rounded bg-[#155EEF] text-white font-medium hover:bg-[#1D4ED8] disabled:opacity-50"
                         >
-                          Retry Gemini Flash
+                          Try Again
                         </button>
-                        {workspaceError.fallbackAvailable && (
-                          <button
-                            type="button"
-                            disabled={isRegenerating}
-                            onClick={() =>
-                              workspaceError.pendingUpdate
-                                ? handleAcceptUpdatedRequest(
-                                    workspaceError.pendingUpdate.updatedRequest,
-                                    workspaceError.pendingUpdate.comparison,
-                                    'mock'
-                                  )
-                                : handleRegenerateProject('mock')
-                            }
-                            className="px-3.5 py-1.5 rounded-md border border-[#D9E2F5] dark:border-[#3B4296] bg-white dark:bg-[#242868] text-slate-800 dark:text-slate-100 text-xs font-medium hover:bg-[#F3F6FE] dark:hover:bg-[#2E3480] disabled:opacity-50"
-                          >
-                            Run with Offline Demonstration AI
-                          </button>
-                        )}
                         <button
                           type="button"
                           onClick={() => setWorkspaceError(null)}
-                          className="px-3 py-1.5 rounded-md text-xs text-slate-600 dark:text-slate-300 hover:underline"
+                          className="px-2 py-1 text-slate-500 hover:underline"
                         >
                           Dismiss
                         </button>
@@ -1083,8 +1006,6 @@ export default function App() {
                     <ProjectReviewDashboard
                       project={activeProject}
                       onUpdateProject={handleUpdateProject}
-                      onRegenerate={() => handleRegenerateProject()}
-                      isRegenerating={isRegenerating}
                       focusTarget={focusTarget}
                     />
                   )}
@@ -1104,8 +1025,6 @@ export default function App() {
                     <SmartQuestionsView
                       project={activeProject}
                       onUpdateProject={handleUpdateProject}
-                      onRegenerateQuestions={() => handleRegenerateQuestions()}
-                      isRegenerating={isRegenerating}
                     />
                   )}
                   {workspaceSection === 'brief' && (
@@ -1113,8 +1032,6 @@ export default function App() {
                       project={activeProject}
                       settings={settings}
                       onUpdateProject={handleUpdateProject}
-                      onRegenerateBrief={() => handleRegenerateProject()}
-                      isRegenerating={isRegenerating}
                     />
                   )}
                   {workspaceSection === 'deliverables' && (

@@ -7,7 +7,6 @@ import {
   Eye,
   HelpCircle,
   Plus,
-  RefreshCw,
   Save,
   Trash2,
   X,
@@ -34,8 +33,6 @@ import { EvidenceModal, EvidenceTarget } from './EvidenceModal';
 interface ProjectReviewDashboardProps {
   project: ProjectRecord;
   onUpdateProject: (updated: ProjectRecord) => void;
-  onRegenerate: () => void;
-  isRegenerating: boolean;
   focusTarget?: WorkspaceFocusTarget | null;
 }
 
@@ -55,8 +52,6 @@ function formatPriorityLabel(priority: PriorityLevel): string {
 export const ProjectReviewDashboard: React.FC<ProjectReviewDashboardProps> = ({
   project,
   onUpdateProject,
-  onRegenerate,
-  isRegenerating,
   focusTarget,
 }) => {
   const [activeTab, setActiveTab] = useState<ReviewTab>('confirmed');
@@ -734,15 +729,6 @@ export const ProjectReviewDashboard: React.FC<ProjectReviewDashboardProps> = ({
             </>
           )}
 
-          <button
-            type="button"
-            onClick={onRegenerate}
-            disabled={isRegenerating}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-[#D9E2F5] dark:border-[#3B4296] text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-[#F3F6FE] dark:hover:bg-[#2E3480] disabled:opacity-50 whitespace-nowrap"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${isRegenerating ? 'animate-spin' : ''}`} />
-            Re-run AI (Preserve Edits)
-          </button>
         </div>
       </div>
 
