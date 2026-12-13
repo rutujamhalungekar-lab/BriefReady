@@ -524,228 +524,246 @@ export const ProjectsManager: React.FC<ProjectsManagerProps> = ({
                     </div>
                   </div>
                 ) : (
-                  <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-                    <div className="flex items-start gap-3 min-w-0 flex-1">
-                      <button
-                        type="button"
-                        onClick={() => toggleSelect(p.id)}
-                        aria-label={`Select ${p.name}`}
-                        className="mt-1 text-[#155EEF] dark:text-blue-400 shrink-0"
-                      >
-                        {isSelected ? (
-                          <CheckSquare className="w-4 h-4" />
-                        ) : (
-                          <Square className="w-4 h-4 text-slate-400" />
-                        )}
-                      </button>
-
-                      <div className="min-w-0 flex-1 space-y-1.5">
-                        <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
-                          <span
-                            className={`px-2 py-0.5 rounded-md text-[11px] font-semibold ${STATUS_BADGE[p.status]}`}
-                          >
-                            {p.status}
-                          </span>
-                          <span>{p.category}</span>
-                          <span aria-hidden="true">·</span>
-                          <span className="font-mono">v{p.currentVersion}</span>
-                          <span aria-hidden="true">·</span>
-                          <span className="text-[#155EEF] dark:text-blue-400 font-medium">
-                            {p.aiProviderUsed}
-                          </span>
-                          {p.ephemeral && (
-                            <>
-                              <span aria-hidden="true">·</span>
-                              <span className="font-medium text-[#D91B73] dark:text-pink-400">
-                                Session Draft (Not Saved)
-                              </span>
-                            </>
+                  <div className="space-y-4">
+                    {/* Top Row: Title, Category, Subtle Metadata + Compact Readiness Card & Status */}
+                    <div className="flex flex-col md:flex-row md:items-start justify-between gap-4">
+                      <div className="flex items-start gap-3 min-w-0 flex-1">
+                        <button
+                          type="button"
+                          onClick={() => toggleSelect(p.id)}
+                          aria-label={`Select ${p.name}`}
+                          className="mt-1 text-[#155EEF] dark:text-blue-400 shrink-0"
+                        >
+                          {isSelected ? (
+                            <CheckSquare className="w-4 h-4" />
+                          ) : (
+                            <Square className="w-4 h-4 text-slate-400" />
                           )}
-                          <span aria-hidden="true">·</span>
-                          <span className="tabular-nums">
-                            Updated {new Date(p.updatedAt).toLocaleDateString()}
-                          </span>
+                        </button>
+
+                        <div className="min-w-0 flex-1 space-y-1.5">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span
+                              className={`px-2.5 py-0.5 rounded-md text-[11px] font-semibold whitespace-nowrap ${STATUS_BADGE[p.status]}`}
+                            >
+                              {p.status}
+                            </span>
+                            <span className="px-2 py-0.5 rounded-md text-[11px] font-medium bg-[#F3F6FE] dark:bg-[#1A1D4D] text-slate-700 dark:text-slate-300 border border-[#D9E2F5] dark:border-[#3B4296] whitespace-nowrap">
+                              {p.category}
+                            </span>
+                            {p.ephemeral && (
+                              <span className="px-2 py-0.5 rounded-md text-[11px] font-medium bg-pink-50 dark:bg-pink-950/40 text-[#D91B73] dark:text-pink-400 whitespace-nowrap">
+                                Session Draft
+                              </span>
+                            )}
+                          </div>
+
+                          <h3 className="text-base sm:text-lg font-bold text-slate-900 dark:text-slate-100 truncate">
+                            {p.name}
+                          </h3>
+
+                          <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11px] text-slate-500 dark:text-slate-400">
+                            <span className="font-mono">v{p.currentVersion}</span>
+                            <span aria-hidden="true">·</span>
+                            <span className="text-[#155EEF] dark:text-blue-400 font-medium truncate max-w-[220px] sm:max-w-none">
+                              {p.aiProviderUsed}
+                            </span>
+                            <span aria-hidden="true">·</span>
+                            <span className="tabular-nums whitespace-nowrap">
+                              Updated {new Date(p.updatedAt).toLocaleDateString()}
+                            </span>
+                          </div>
+
+                          {p.contextNotes && (
+                            <p className="text-xs text-slate-600 dark:text-slate-400 line-clamp-1 pt-0.5">
+                              {p.contextNotes}
+                            </p>
+                          )}
+                        </div>
+                      </div>
+
+                      {/* Compact Readiness Score Card + Status Selector */}
+                      <div className="flex items-center justify-between md:justify-end gap-3 pl-7 md:pl-0 shrink-0">
+                        <div className="px-3.5 py-2 rounded-lg bg-[#F3F6FE] dark:bg-[#1A1D4D] border border-[#D9E2F5] dark:border-[#3B4296] text-right min-w-[96px]">
+                          <div className="text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                            Readiness
+                          </div>
+                          <div className="text-sm font-bold font-mono tabular-nums text-[#155EEF] dark:text-blue-400">
+                            {p.readiness.overallScore}/100
+                          </div>
                         </div>
 
-                        <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100 truncate">
-                          {p.name}
-                        </h3>
-
-                        {p.contextNotes && (
-                          <p className="text-xs text-slate-600 dark:text-slate-400 line-clamp-1">
-                            {p.contextNotes}
-                          </p>
+                        {onUpdateProject && (
+                          <select
+                            aria-label={`Workflow status for ${p.name}`}
+                            value={p.status}
+                            onChange={(e) =>
+                              handleStatusChange(p, e.target.value as ProjectStatus)
+                            }
+                            className="px-3 py-2 rounded-lg border border-[#D9E2F5] dark:border-[#3B4296] bg-white dark:bg-[#1A1D4D] text-xs font-semibold text-slate-800 dark:text-slate-100"
+                          >
+                            {ALL_STATUSES.map((s) => (
+                              <option key={s} value={s}>
+                                {s}
+                              </option>
+                            ))}
+                          </select>
                         )}
+                      </div>
+                    </div>
 
-                        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-600 dark:text-slate-400">
-                          <span className="tabular-nums">
-                            Readiness:{' '}
-                            <strong className="font-mono text-[#155EEF] dark:text-blue-400">
-                              {p.readiness.overallScore}/100
-                            </strong>
-                          </span>
-                          <span className="tabular-nums">
-                            Confirmed:{' '}
-                            <strong className="font-mono text-[#0891B2] dark:text-cyan-400">
-                              {p.confirmedRequirements.length}
-                            </strong>
-                          </span>
-                          <span className="tabular-nums">
-                            Unclear:{' '}
-                            <strong className="font-mono text-amber-700 dark:text-amber-400">
-                              {unclearOpen}
-                            </strong>
-                          </span>
-                          <span className="tabular-nums">
-                            Pending decisions:{' '}
-                            <strong className="font-mono text-[#D91B73] dark:text-pink-400">
-                              {pendingCount}
-                              {p1Count > 0 ? ` (${p1Count} P1)` : ''}
-                            </strong>
-                          </span>
-                          <span className="tabular-nums">
-                            Deliverables:{' '}
-                            <strong className="font-mono text-[#7C3AED] dark:text-violet-400">
-                              {completedDeliv}/{confirmedDeliv.length}
-                            </strong>
-                          </span>
+                    {/* Middle Row: 4-Column Responsive Statistics Grid */}
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 pl-0 sm:pl-7">
+                      <div className="px-3 py-2 rounded-lg bg-[#F3F6FE]/70 dark:bg-[#1A1D4D]/70 border border-[#D9E2F5]/70 dark:border-[#3B4296]/70">
+                        <div className="text-[11px] text-slate-500 dark:text-slate-400">Confirmed</div>
+                        <div className="text-sm font-bold font-mono tabular-nums text-[#0891B2] dark:text-cyan-400">
+                          {p.confirmedRequirements.length}
+                        </div>
+                      </div>
+                      <div className="px-3 py-2 rounded-lg bg-[#F3F6FE]/70 dark:bg-[#1A1D4D]/70 border border-[#D9E2F5]/70 dark:border-[#3B4296]/70">
+                        <div className="text-[11px] text-slate-500 dark:text-slate-400">Unclear</div>
+                        <div className="text-sm font-bold font-mono tabular-nums text-amber-700 dark:text-amber-400">
+                          {unclearOpen}
+                        </div>
+                      </div>
+                      <div className="px-3 py-2 rounded-lg bg-[#F3F6FE]/70 dark:bg-[#1A1D4D]/70 border border-[#D9E2F5]/70 dark:border-[#3B4296]/70">
+                        <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                          Pending Decisions
+                        </div>
+                        <div className="text-sm font-bold font-mono tabular-nums text-[#D91B73] dark:text-pink-400">
+                          {pendingCount}
+                          {p1Count > 0 ? ` (${p1Count} P1)` : ''}
+                        </div>
+                      </div>
+                      <div className="px-3 py-2 rounded-lg bg-[#F3F6FE]/70 dark:bg-[#1A1D4D]/70 border border-[#D9E2F5]/70 dark:border-[#3B4296]/70">
+                        <div className="text-[11px] text-slate-500 dark:text-slate-400">Deliverables</div>
+                        <div className="text-sm font-bold font-mono tabular-nums text-[#7C3AED] dark:text-violet-400">
+                          {completedDeliv}/{confirmedDeliv.length}
                         </div>
                       </div>
                     </div>
 
-                    <div className="flex flex-wrap items-center gap-2 shrink-0 pl-7 lg:pl-0">
-                      {onUpdateProject && (
-                        <select
-                          aria-label={`Workflow status for ${p.name}`}
-                          value={p.status}
-                          onChange={(e) =>
-                            handleStatusChange(p, e.target.value as ProjectStatus)
+                    {/* Bottom Row: Dedicated Action & Tab Navigation Bar */}
+                    <div className="pt-3 border-t border-[#D9E2F5]/70 dark:border-[#3B4296]/70 flex items-center justify-between gap-3 sm:pl-7 overflow-x-auto">
+                      <div className="flex items-center gap-2 min-w-max">
+                        {p.ephemeral && onSaveEphemeralProject && (
+                          <button
+                            type="button"
+                            onClick={() => onSaveEphemeralProject(p)}
+                            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-gradient-to-r from-[#D91B73] to-[#F05A28] text-white text-xs font-semibold whitespace-nowrap"
+                          >
+                            <BookmarkCheck className="w-3.5 h-3.5" />
+                            Save
+                          </button>
+                        )}
+
+                        <button
+                          type="button"
+                          onClick={() => onOpenProject(p.id, 'review')}
+                          className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-gradient-to-r from-[#155EEF] to-[#7C3AED] text-white text-xs font-semibold hover:from-[#1D4ED8] hover:to-[#6D28D9] transition-all whitespace-nowrap"
+                        >
+                          <FolderOpen className="w-3.5 h-3.5" />
+                          Open
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => onOpenProject(p.id, 'questions')}
+                          title="Open Clarification Questions"
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#D9E2F5] dark:border-[#3B4296] text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-[#F3F6FE] dark:hover:bg-[#2E3480] whitespace-nowrap"
+                        >
+                          <MessageSquare className="w-3.5 h-3.5" />
+                          Q&amp;A
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => onOpenProject(p.id, 'approval')}
+                          title="Open Client Approval Preview"
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#D9E2F5] dark:border-[#3B4296] text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-[#F3F6FE] dark:hover:bg-[#2E3480] whitespace-nowrap"
+                        >
+                          <FileCheck2 className="w-3.5 h-3.5" />
+                          Approval
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => onOpenProject(p.id, 'compare')}
+                          title="Compare Scope Versions"
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#D9E2F5] dark:border-[#3B4296] text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-[#F3F6FE] dark:hover:bg-[#2E3480] whitespace-nowrap"
+                        >
+                          <GitCompare className="w-3.5 h-3.5" />
+                          Compare
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() =>
+                            exportProjectBriefPdf(p, {
+                              includeEvidence: settings.includeEvidenceInPdf,
+                              includeDisclaimer: settings.includeDisclaimerInExports,
+                            })
                           }
-                          className="px-2.5 py-2 rounded-lg border border-[#D9E2F5] dark:border-[#3B4296] bg-[#F3F6FE] dark:bg-[#1A1D4D] text-xs font-medium text-slate-800 dark:text-slate-100"
+                          title="Export Brief PDF"
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#D9E2F5] dark:border-[#3B4296] text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-[#F3F6FE] dark:hover:bg-[#2E3480] whitespace-nowrap"
                         >
-                          {ALL_STATUSES.map((s) => (
-                            <option key={s} value={s}>
-                              {s}
-                            </option>
-                          ))}
-                        </select>
-                      )}
-
-                      {p.ephemeral && onSaveEphemeralProject && (
-                        <button
-                          type="button"
-                          onClick={() => onSaveEphemeralProject(p)}
-                          className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg bg-gradient-to-r from-[#D91B73] to-[#F05A28] text-white text-xs font-semibold whitespace-nowrap"
-                        >
-                          <BookmarkCheck className="w-3.5 h-3.5" />
-                          Save
+                          <Download className="w-3.5 h-3.5" />
+                          PDF
                         </button>
-                      )}
+                      </div>
 
-                      <button
-                        type="button"
-                        onClick={() => onOpenProject(p.id, 'review')}
-                        className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-gradient-to-r from-[#155EEF] to-[#7C3AED] text-white text-xs font-semibold hover:from-[#1D4ED8] hover:to-[#6D28D9] transition-all whitespace-nowrap"
-                      >
-                        <FolderOpen className="w-3.5 h-3.5" />
-                        Open
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => onOpenProject(p.id, 'questions')}
-                        title="Open Clarification Questions"
-                        className="inline-flex items-center gap-1 px-2.5 py-2 rounded-lg border border-[#D9E2F5] dark:border-[#3B4296] text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-[#F3F6FE] dark:hover:bg-[#2E3480] whitespace-nowrap"
-                      >
-                        <MessageSquare className="w-3.5 h-3.5" />
-                        <span className="hidden sm:inline">Q&amp;A</span>
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => onOpenProject(p.id, 'approval')}
-                        title="Open Client Approval Preview"
-                        className="inline-flex items-center gap-1 px-2.5 py-2 rounded-lg border border-[#D9E2F5] dark:border-[#3B4296] text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-[#F3F6FE] dark:hover:bg-[#2E3480] whitespace-nowrap"
-                      >
-                        <FileCheck2 className="w-3.5 h-3.5" />
-                        <span className="hidden sm:inline">Approval</span>
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => onOpenProject(p.id, 'compare')}
-                        title="Compare Scope Versions"
-                        className="inline-flex items-center gap-1 px-2.5 py-2 rounded-lg border border-[#D9E2F5] dark:border-[#3B4296] text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-[#F3F6FE] dark:hover:bg-[#2E3480] whitespace-nowrap"
-                      >
-                        <GitCompare className="w-3.5 h-3.5" />
-                        <span className="hidden xl:inline">Compare</span>
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() =>
-                          exportProjectBriefPdf(p, {
-                            includeEvidence: settings.includeEvidenceInPdf,
-                            includeDisclaimer: settings.includeDisclaimerInExports,
-                          })
-                        }
-                        title="Export Brief PDF"
-                        className="inline-flex items-center gap-1 px-2.5 py-2 rounded-lg border border-[#D9E2F5] dark:border-[#3B4296] text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-[#F3F6FE] dark:hover:bg-[#2E3480] whitespace-nowrap"
-                      >
-                        <Download className="w-3.5 h-3.5" />
-                        PDF
-                      </button>
-
-                      {onUpdateProject && (
-                        <button
-                          type="button"
-                          onClick={() => startEdit(p)}
-                          aria-label={`Edit details for ${p.name}`}
-                          className="p-2 rounded-lg border border-[#D9E2F5] dark:border-[#3B4296] text-slate-600 dark:text-slate-300 hover:bg-[#F3F6FE] dark:hover:bg-[#2E3480]"
-                        >
-                          <Edit3 className="w-3.5 h-3.5" />
-                        </button>
-                      )}
-
-                      <button
-                        type="button"
-                        onClick={() => onDuplicateProject(p.id)}
-                        aria-label={`Duplicate ${p.name}`}
-                        className="p-2 rounded-lg border border-[#D9E2F5] dark:border-[#3B4296] text-slate-600 dark:text-slate-300 hover:bg-[#F3F6FE] dark:hover:bg-[#2E3480]"
-                      >
-                        <Copy className="w-3.5 h-3.5" />
-                      </button>
-
-                      {confirmDeleteId === p.id ? (
-                        <div className="flex items-center gap-1.5">
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        {onUpdateProject && (
                           <button
                             type="button"
-                            onClick={() => {
-                              onDeleteProject(p.id);
-                              setConfirmDeleteId(null);
-                            }}
-                            className="px-2.5 py-1.5 rounded-lg bg-[#D91B73] text-white text-xs font-medium"
+                            onClick={() => startEdit(p)}
+                            aria-label={`Edit details for ${p.name}`}
+                            className="p-1.5 rounded-lg border border-[#D9E2F5] dark:border-[#3B4296] text-slate-600 dark:text-slate-300 hover:bg-[#F3F6FE] dark:hover:bg-[#2E3480]"
                           >
-                            Confirm Delete
+                            <Edit3 className="w-3.5 h-3.5" />
                           </button>
-                          <button
-                            type="button"
-                            onClick={() => setConfirmDeleteId(null)}
-                            className="px-2 py-1.5 rounded-lg text-xs text-slate-500"
-                          >
-                            Cancel
-                          </button>
-                        </div>
-                      ) : (
+                        )}
+
                         <button
                           type="button"
-                          onClick={() => setConfirmDeleteId(p.id)}
-                          aria-label={`Delete ${p.name}`}
-                          className="p-2 rounded-lg border border-[#D9E2F5] dark:border-[#3B4296] text-pink-700 dark:text-pink-400 hover:bg-pink-50 dark:hover:bg-pink-950/40"
+                          onClick={() => onDuplicateProject(p.id)}
+                          aria-label={`Duplicate ${p.name}`}
+                          className="p-1.5 rounded-lg border border-[#D9E2F5] dark:border-[#3B4296] text-slate-600 dark:text-slate-300 hover:bg-[#F3F6FE] dark:hover:bg-[#2E3480]"
                         >
-                          <Trash2 className="w-3.5 h-3.5" />
+                          <Copy className="w-3.5 h-3.5" />
                         </button>
-                      )}
+
+                        {confirmDeleteId === p.id ? (
+                          <div className="flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                onDeleteProject(p.id);
+                                setConfirmDeleteId(null);
+                              }}
+                              className="px-2.5 py-1.5 rounded-lg bg-[#D91B73] text-white text-xs font-medium whitespace-nowrap"
+                            >
+                              Confirm Delete
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setConfirmDeleteId(null)}
+                              className="px-2 py-1.5 rounded-lg text-xs text-slate-500"
+                            >
+                              Cancel
+                            </button>
+                          </div>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteId(p.id)}
+                            aria-label={`Delete ${p.name}`}
+                            className="p-1.5 rounded-lg border border-[#D9E2F5] dark:border-[#3B4296] text-pink-700 dark:text-pink-400 hover:bg-pink-50 dark:hover:bg-pink-950/40"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
+                      </div>
                     </div>
                   </div>
                 )}
